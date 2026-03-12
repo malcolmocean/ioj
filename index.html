@@ -93,7 +93,7 @@
         <div class="chat-input">
           <textarea
             x-model="chatInput"
-            @keydown.enter.exact.prevent="sendChat()"
+            @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendChat() }"
             placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
             rows="2"
           ></textarea>
