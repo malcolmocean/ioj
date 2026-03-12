@@ -32,7 +32,7 @@
           <textarea
             x-model="session.context"
             @input="debounceSaveSession()"
-            placeholder="Context about me (persistent across sessions)..."
+            placeholder="Context about me (who I am, what I'm working on)..."
             rows="3"
           ></textarea>
         </div>
@@ -83,8 +83,8 @@
             </div>
           </template>
 
-          <!-- Streaming response -->
-          <div x-show="streaming" class="chat-msg assistant">
+          <!-- Streaming response (chat only, not nudge) -->
+          <div x-show="streaming && streamingType === 'chat'" class="chat-msg assistant">
             <div class="msg-content" x-text="streamingText"></div>
           </div>
         </div>
@@ -134,7 +134,7 @@
 
         <!-- Nudge Area -->
         <div class="nudge-area">
-          <div x-show="latestNudge" x-text="latestNudge" class="nudge-text" x-transition.opacity></div>
+          <div x-show="nudgeVisible" x-text="latestNudge" class="nudge-text" x-transition:enter="nudge-enter" x-transition:enter-start="nudge-enter-start" x-transition:enter-end="nudge-enter-end"></div>
         </div>
       </div>
 

@@ -120,6 +120,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   max-width: 90%;
+  white-space: pre-wrap;
 }
 .chat-msg.user {
   background: #e8f0fe;
@@ -229,6 +230,9 @@ body {
   font-style: italic;
   line-height: 1.5;
 }
+.nudge-enter { transition: opacity 0.6s ease; }
+.nudge-enter-start { opacity: 0; }
+.nudge-enter-end { opacity: 1; }
 
 .export-bar {
   position: fixed;

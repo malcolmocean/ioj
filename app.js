@@ -29,7 +29,9 @@ document.addEventListener('alpine:init', () => {
     vizCollapsed: false,
     streaming: false,
     streamingText: '',
+    streamingType: '', // 'chat' or 'nudge'
     latestNudge: '',
+    nudgeVisible: false,
 
     // Timers
     _vizAutoSaveTimer: null,
@@ -50,7 +52,20 @@ document.addEventListener('alpine:init', () => {
       const nudges = this.session.conversation.filter(m => m.type === 'nudge');
       if (nudges.length > 0) {
         this.latestNudge = nudges[nudges.length - 1].content;
+        this.nudgeVisible = true;
       }
+
+      // Save draft viz text before tab close
+      window.addEventListener('beforeunload', () => {
+        this.saveVizVersion();
+      });
+
+      // Scroll chat to bottom on load
+      this.$nextTick(() => {
+        if (this.$refs.chatMessages) {
+          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+        }
+      });
     },
 
     // --- API Key ---
@@ -73,11 +88,12 @@ document.addEventListener('alpine:init', () => {
 
     async sendChat() {
       const text = this.chatInput.trim();
-      if (!text || this.streaming) return;
+      if (!text || this.streaming || !this.apiKey) return;
 
       this.chatInput = '';
       this.session.conversation.push({ role: 'user', type: 'chat', content: text });
       this.streaming = true;
+      this.streamingType = 'chat';
       this.streamingText = '';
 
       try {
@@ -91,9 +107,11 @@ document.addEventListener('alpine:init', () => {
         await saveSession(this.session);
       } catch (e) {
         this.session.conversation.push({ role: 'assistant', type: 'chat', content: `Error: ${e.message}` });
+        await saveSession(this.session);
       }
 
       this.streaming = false;
+      this.streamingType = '';
       this.streamingText = '';
       this.$nextTick(() => {
         if (this.$refs.chatMessages) {
@@ -120,7 +138,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async triggerNudge() {
-      if (this.streaming || !this.vizText.trim()) return;
+      if (this.streaming || !this.vizText.trim() || !this.apiKey) return;
 
       const nudgeRequest = {
         role: 'user',
@@ -130,6 +148,7 @@ document.addEventListener('alpine:init', () => {
 
       this.session.conversation.push(nudgeRequest);
       this.streaming = true;
+      this.streamingType = 'nudge';
       this.streamingText = '';
 
       try {
@@ -140,13 +159,19 @@ document.addEventListener('alpine:init', () => {
         );
 
         this.session.conversation.push({ role: 'assistant', type: 'nudge', content: fullText });
-        this.latestNudge = fullText;
+        // Toggle visibility to re-trigger fade-in
+        this.nudgeVisible = false;
+        this.$nextTick(() => {
+          this.latestNudge = fullText;
+          this.nudgeVisible = true;
+        });
         await saveSession(this.session);
       } catch (e) {
         this.latestNudge = `(nudge error: ${e.message})`;
       }
 
       this.streaming = false;
+      this.streamingType = '';
       this.streamingText = '';
     },
 
