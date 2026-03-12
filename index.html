@@ -93,9 +93,8 @@
         <div class="chat-input">
           <textarea
             x-model="chatInput"
-            @keydown.enter.meta="sendChat()"
-            @keydown.enter.ctrl="sendChat()"
-            placeholder="Type a message... (Cmd+Enter to send)"
+            @keydown.enter.exact.prevent="sendChat()"
+            placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
             rows="2"
           ></textarea>
           <button @click="sendChat()" :disabled="streaming">Send</button>
