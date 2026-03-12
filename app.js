@@ -203,15 +203,17 @@ Alpine.data('journal', () => ({
     prevVersion() {
       if (this.vizVersionIndex <= 0) return;
       // Auto-save current text before navigating away
+      const targetIndex = this.vizVersionIndex - 1;
       this.saveVizVersion();
-      this.vizVersionIndex--;
+      this.vizVersionIndex = targetIndex;
       this.vizText = this.session.vizVersions[this.vizVersionIndex].text;
     },
 
     nextVersion() {
       if (this.vizVersionIndex >= this.session.vizVersions.length - 1) return;
+      const targetIndex = this.vizVersionIndex + 1;
       this.saveVizVersion();
-      this.vizVersionIndex++;
+      this.vizVersionIndex = targetIndex;
       this.vizText = this.session.vizVersions[this.vizVersionIndex].text;
     },
 
