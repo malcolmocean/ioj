@@ -21,8 +21,10 @@ export async function loadSession(id) {
 }
 
 export async function saveSession(session) {
-  session.updatedAt = Date.now();
-  await set(`ioj-${session.id}`, session);
+  // Deep-clone to strip Alpine reactive proxies before storing in IndexedDB
+  const plain = JSON.parse(JSON.stringify(session));
+  plain.updatedAt = Date.now();
+  await set(`ioj-${plain.id}`, plain);
 }
 
 export function getApiKey() {

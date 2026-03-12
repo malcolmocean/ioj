@@ -1,5 +1,6 @@
 // app.js — Alpine.js component for IOJ journalling app
 
+import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3/dist/module.esm.js';
 import { loadSession, saveSession, getApiKey, setApiKey, generateId } from './storage.js';
 import { buildSystemPrompt, sendMessage } from './claude.js';
 
@@ -9,8 +10,7 @@ if (!window.location.hash || window.location.hash.length < 2) {
 }
 const SESSION_ID = window.location.hash.slice(1);
 
-document.addEventListener('alpine:init', () => {
-  Alpine.data('journal', () => ({
+Alpine.data('journal', () => ({
     // State
     session: {
       id: SESSION_ID,
@@ -239,4 +239,5 @@ document.addEventListener('alpine:init', () => {
       URL.revokeObjectURL(url);
     }
   }));
-});
+
+Alpine.start();
