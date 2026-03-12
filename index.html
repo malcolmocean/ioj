@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IOJ — Visualization Journal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" x-data="journal()" x-init="init()">
+
+    <!-- API Key Setup -->
+    <div x-show="!apiKey" class="setup">
+      <h1>IOJ</h1>
+      <p>Enter your Anthropic API key to get started.</p>
+      <input type="password" x-model="apiKeyInput" placeholder="sk-ant-..." @keydown.enter="saveApiKey()">
+      <button @click="saveApiKey()">Save</button>
+    </div>
+
+    <!-- Main App -->
+    <div x-show="apiKey" class="app-container">
+
+      <!-- Chat Column -->
+      <div class="column chat-column" x-show="!chatCollapsed">
+        <div class="column-header">
+          <button @click="chatCollapsed = true" class="collapse-btn">&larr;</button>
+          <span>Chat</span>
+        </div>
+
+        <!-- Persistent Context -->
+        <div class="context-box">
+          <textarea
+            x-model="session.context"
+            @input="debounceSaveSession()"
+            placeholder="Context about me (persistent across sessions)..."
+            rows="3"
+          ></textarea>
+        </div>
+
+        <!-- Chat Messages -->
+        <div class="chat-messages" x-ref="chatMessages">
+          <template x-for="(msg, i) in session.conversation" :key="i">
+            <div>
+              <!-- Chat messages -->
+              <template x-if="msg.type === 'chat'">
+                <div class="chat-msg" :class="msg.role">
+                  <div class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Snapshots (collapsed) -->
+              <template x-if="msg.type === 'snapshot'">
+                <div class="chat-msg system collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    Viz snapshot v<span x-text="msg.version"></span>
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Nudge request (collapsed) -->
+              <template x-if="msg.type === 'nudge-request'">
+                <div class="chat-msg system collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    Nudge request
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Nudge response (collapsed) -->
+              <template x-if="msg.type === 'nudge'">
+                <div class="chat-msg assistant collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    Nudge: <span x-text="msg.content.substring(0, 50) + (msg.content.length > 50 ? '...' : '')"></span>
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <!-- Streaming response -->
+          <div x-show="streaming" class="chat-msg assistant">
+            <div class="msg-content" x-text="streamingText"></div>
+          </div>
+        </div>
+
+        <!-- Chat Input -->
+        <div class="chat-input">
+          <textarea
+            x-model="chatInput"
+            @keydown.enter.meta="sendChat()"
+            @keydown.enter.ctrl="sendChat()"
+            placeholder="Type a message... (Cmd+Enter to send)"
+            rows="2"
+          ></textarea>
+          <button @click="sendChat()" :disabled="streaming">Send</button>
+        </div>
+      </div>
+
+      <!-- Collapsed chat indicator -->
+      <div x-show="chatCollapsed" class="collapsed-indicator">
+        <button @click="chatCollapsed = false">&rarr; Chat</button>
+      </div>
+
+      <!-- Viz Column -->
+      <div class="column viz-column" x-show="!vizCollapsed">
+        <div class="column-header">
+          <span>Viz</span>
+          <button @click="vizCollapsed = true" class="collapse-btn">&rarr;</button>
+        </div>
+
+        <!-- Viz Textarea -->
+        <div class="viz-area">
+          <textarea
+            x-model="vizText"
+            @input="onVizInput()"
+            placeholder="Start writing your visualization..."
+            class="viz-textarea"
+          ></textarea>
+        </div>
+
+        <!-- Version Nav -->
+        <div class="version-nav">
+          <button @click="prevVersion()" :disabled="vizVersionIndex <= 0">&lt;</button>
+          <span x-text="session.vizVersions.length === 0 ? 'no versions' : (vizVersionIndex + 1) + '/' + session.vizVersions.length"></span>
+          <button @click="nextVersion()" :disabled="vizVersionIndex >= session.vizVersions.length - 1">&gt;</button>
+          <button @click="saveVizVersion()" class="save-btn">Save</button>
+        </div>
+
+        <!-- Nudge Area -->
+        <div class="nudge-area">
+          <div x-show="latestNudge" x-text="latestNudge" class="nudge-text" x-transition.opacity></div>
+        </div>
+      </div>
+
+      <!-- Collapsed viz indicator -->
+      <div x-show="vizCollapsed" class="collapsed-indicator">
+        <button @click="vizCollapsed = false">Viz &larr;</button>
+      </div>
+
+      <!-- Export -->
+      <div class="export-bar">
+        <button @click="exportSession()">Export All</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
