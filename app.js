@@ -219,7 +219,7 @@ Alpine.data('journal', () => ({
 
     // --- Export ---
 
-    exportSession() {
+    buildMarkdown() {
       const date = new Date().toISOString().split('T')[0];
       const ts = (t) => new Date(t).toLocaleString();
       let md = `# IOJ Session — ${date}\n\n`;
@@ -248,6 +248,16 @@ Alpine.data('journal', () => ({
         }
       }
 
+      return md;
+    },
+
+    async copySession() {
+      await navigator.clipboard.writeText(this.buildMarkdown());
+    },
+
+    downloadSession() {
+      const md = this.buildMarkdown();
+      const date = new Date().toISOString().split('T')[0];
       const blob = new Blob([md], { type: 'text/markdown' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
