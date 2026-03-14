@@ -220,23 +220,39 @@ Alpine.data('journal', () => ({
     // --- Export ---
 
     exportSession() {
-      const data = {
-        context: this.session.context,
-        conversation: this.session.conversation,
-        vizVersions: this.session.vizVersions,
-        metadata: {
-          id: this.session.id,
-          createdAt: this.session.createdAt,
-          updatedAt: this.session.updatedAt
-        }
-      };
+      const date = new Date().toISOString().split('T')[0];
+      const ts = (t) => new Date(t).toLocaleString();
+      let md = `# IOJ Session — ${date}\n\n`;
 
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      if (this.session.context) {
+        md += `## Context\n\n${this.session.context}\n\n`;
+      }
+
+      md += `## Conversation\n\n`;
+      for (const msg of this.session.conversation) {
+        if (msg.type === 'chat') {
+          const label = msg.role === 'user' ? '**You**' : '**Claude**';
+          md += `${label}: ${msg.content}\n\n`;
+        } else if (msg.type === 'snapshot') {
+          md += `---\n*Viz snapshot v${msg.version}*\n\n> ${msg.content.split('\n').join('\n> ')}\n\n---\n\n`;
+        } else if (msg.type === 'nudge') {
+          md += `*Nudge: ${msg.content}*\n\n`;
+        }
+      }
+
+      if (this.session.vizVersions.length > 0) {
+        md += `## Visualization Versions\n\n`;
+        for (let i = 0; i < this.session.vizVersions.length; i++) {
+          const v = this.session.vizVersions[i];
+          md += `### Version ${i + 1} — ${ts(v.timestamp)}\n\n${v.text}\n\n`;
+        }
+      }
+
+      const blob = new Blob([md], { type: 'text/markdown' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const date = new Date().toISOString().split('T')[0];
       a.href = url;
-      a.download = `ioj-${this.session.id}-${date}.json`;
+      a.download = `ioj-${this.session.id}-${date}.md`;
       a.click();
       URL.revokeObjectURL(url);
     }
