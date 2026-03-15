@@ -3,30 +3,39 @@
 import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3/dist/module.esm.js';
 import { loadSession, saveSession, getApiKey, setApiKey, generateId } from './storage.js';
 import { buildSystemPrompt, sendMessage } from './claude.js';
+import { parseRoute, setRoute, DEFAULT_MODE } from './modes/index.js';
 
-// Ensure session ID is in URL hash
-if (!window.location.hash || window.location.hash.length < 2) {
-  window.location.hash = generateId();
+// Resolve mode + session from hash
+let route = parseRoute();
+if (!route) {
+  setRoute(DEFAULT_MODE, generateId());
+  route = parseRoute();
 }
-const SESSION_ID = window.location.hash.slice(1);
+const MODE = route.mode;
+const SESSION_ID = route.sessionId;
+
+document.title = MODE.title;
 
 Alpine.data('journal', () => ({
+    // Mode config (exposed to template)
+    mode: MODE,
+
     // State
     session: {
       id: SESSION_ID,
       context: '',
       conversation: [],
-      vizVersions: [],
+      versions: [],
       createdAt: Date.now(),
       updatedAt: Date.now()
     },
     apiKey: '',
     apiKeyInput: '',
     chatInput: '',
-    vizText: '',
-    vizVersionIndex: -1,
+    draftText: '',
+    versionIndex: -1,
     chatCollapsed: false,
-    vizCollapsed: false,
+    draftCollapsed: false,
     streaming: false,
     streamingText: '',
     streamingType: '', // 'chat' or 'nudge'
@@ -34,18 +43,18 @@ Alpine.data('journal', () => ({
     nudgeVisible: false,
 
     // Timers
-    _vizAutoSaveTimer: null,
+    _autoSaveTimer: null,
     _nudgeTimer: null,
     _saveDebounceTimer: null,
 
     async init() {
       this.apiKey = getApiKey();
-      this.session = await loadSession(SESSION_ID);
+      this.session = await loadSession(MODE.id, SESSION_ID);
 
-      // Restore viz text from latest version
-      if (this.session.vizVersions.length > 0) {
-        this.vizVersionIndex = this.session.vizVersions.length - 1;
-        this.vizText = this.session.vizVersions[this.vizVersionIndex].text;
+      // Restore draft text from latest version
+      if (this.session.versions.length > 0) {
+        this.versionIndex = this.session.versions.length - 1;
+        this.draftText = this.session.versions[this.versionIndex].text;
       }
 
       // Restore latest nudge
@@ -55,9 +64,9 @@ Alpine.data('journal', () => ({
         this.nudgeVisible = true;
       }
 
-      // Save draft viz text before tab close
+      // Save draft text before tab close
       window.addEventListener('beforeunload', () => {
-        this.saveVizVersion();
+        this.saveVersion();
       });
 
       // Scroll chat to bottom on load
@@ -81,7 +90,7 @@ Alpine.data('journal', () => ({
 
     debounceSaveSession() {
       clearTimeout(this._saveDebounceTimer);
-      this._saveDebounceTimer = setTimeout(() => saveSession(this.session), 1000);
+      this._saveDebounceTimer = setTimeout(() => saveSession(MODE.id, this.session), 1000);
     },
 
     // --- Chat ---
@@ -91,23 +100,23 @@ Alpine.data('journal', () => ({
       if (!text || this.streaming || !this.apiKey) return;
 
       this.chatInput = '';
-      this.session.conversation.push({ role: 'user', type: 'chat', content: text });
+      this.session.conversation.push({ role: 'user', type: 'chat', content: text, timestamp: new Date().toISOString() });
       this.streaming = true;
       this.streamingType = 'chat';
       this.streamingText = '';
 
       try {
-        const systemPrompt = buildSystemPrompt(this.session.context, this.vizText);
+        const systemPrompt = buildSystemPrompt(MODE.systemPrompt, this.session.context, this.draftText);
         const fullText = await sendMessage(
-          this.apiKey, systemPrompt, this.session.conversation, 1024,
+          this.apiKey, systemPrompt, this.session.conversation, MODE.maxTokensChat,
           (partial) => { this.streamingText = partial; }
         );
 
-        this.session.conversation.push({ role: 'assistant', type: 'chat', content: fullText });
-        await saveSession(this.session);
+        this.session.conversation.push({ role: 'assistant', type: 'chat', content: fullText, timestamp: new Date().toISOString() });
+        await saveSession(MODE.id, this.session);
       } catch (e) {
-        this.session.conversation.push({ role: 'assistant', type: 'chat', content: `Error: ${e.message}` });
-        await saveSession(this.session);
+        this.session.conversation.push({ role: 'assistant', type: 'chat', content: `Error: ${e.message}`, timestamp: new Date().toISOString() });
+        await saveSession(MODE.id, this.session);
       }
 
       this.streaming = false;
@@ -120,32 +129,34 @@ Alpine.data('journal', () => ({
       });
     },
 
-    // --- Viz Input & Timers ---
+    // --- Draft Input & Timers ---
 
-    onVizInput() {
+    onDraftInput() {
       // Reset auto-save timer (2 min)
-      clearTimeout(this._vizAutoSaveTimer);
-      this._vizAutoSaveTimer = setTimeout(() => this.saveVizVersion(), 120000);
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = setTimeout(() => this.saveVersion(), 120000);
 
-      // Reset nudge timer (20-40s random)
+      // Reset nudge timer
       this.resetNudgeTimer();
     },
 
     resetNudgeTimer() {
       clearTimeout(this._nudgeTimer);
-      const delay = 10000 + Math.random() * 15000; // 10-25s
+      const delay = MODE.nudgeMinDelay + Math.random() * MODE.nudgeRandRange;
       this._nudgeTimer = setTimeout(() => this.triggerNudge(), delay);
     },
 
     async triggerNudge() {
-      if (this.streaming || !this.vizText.trim() || !this.apiKey) return;
+      if (this.streaming || !this.draftText.trim() || !this.apiKey) return;
 
-      this.saveVizVersion();
+      // Snapshot before nudge so it appears in the log before the nudge request
+      this.saveVersion();
 
       const nudgeRequest = {
         role: 'user',
         type: 'nudge-request',
-        content: `The user has paused writing. Their current visualization text is:\n\n${this.vizText}\n\nBased on where they are in the process, ask a single short question to help deepen or refine their visualization.`
+        content: MODE.nudgePrompt(this.draftText),
+        timestamp: new Date().toISOString()
       };
 
       this.session.conversation.push(nudgeRequest);
@@ -154,20 +165,20 @@ Alpine.data('journal', () => ({
       this.streamingText = '';
 
       try {
-        const systemPrompt = buildSystemPrompt(this.session.context, this.vizText);
+        const systemPrompt = buildSystemPrompt(MODE.systemPrompt, this.session.context, this.draftText);
         const fullText = await sendMessage(
-          this.apiKey, systemPrompt, this.session.conversation, 300,
+          this.apiKey, systemPrompt, this.session.conversation, MODE.maxTokensNudge,
           (partial) => { this.latestNudge = partial; }
         );
 
-        this.session.conversation.push({ role: 'assistant', type: 'nudge', content: fullText });
+        this.session.conversation.push({ role: 'assistant', type: 'nudge', content: fullText, timestamp: new Date().toISOString() });
         // Toggle visibility to re-trigger fade-in
         this.nudgeVisible = false;
         this.$nextTick(() => {
           this.latestNudge = fullText;
           this.nudgeVisible = true;
         });
-        await saveSession(this.session);
+        await saveSession(MODE.id, this.session);
       } catch (e) {
         this.latestNudge = `(nudge error: ${e.message})`;
       }
@@ -177,46 +188,47 @@ Alpine.data('journal', () => ({
       this.streamingText = '';
     },
 
-    // --- Viz Version Control ---
+    // --- Version Control ---
 
-    saveVizVersion() {
-      const text = this.vizText.trim();
+    saveVersion() {
+      const text = this.draftText.trim();
       if (!text) return;
 
       // Deduplicate
-      const versions = this.session.vizVersions;
+      const versions = this.session.versions;
       if (versions.length > 0 && versions[versions.length - 1].text === text) return;
 
-      const version = { text, timestamp: Date.now() };
+      const version = { text, timestamp: new Date().toISOString() };
       versions.push(version);
-      this.vizVersionIndex = versions.length - 1;
+      this.versionIndex = versions.length - 1;
 
       // Inject snapshot into conversation
       this.session.conversation.push({
         role: 'system',
         type: 'snapshot',
         version: versions.length,
-        content: text
+        snapshotLabel: MODE.snapshotLabel,
+        content: text,
+        timestamp: new Date().toISOString()
       });
 
-      saveSession(this.session);
+      saveSession(MODE.id, this.session);
     },
 
     prevVersion() {
-      if (this.vizVersionIndex <= 0) return;
-      // Auto-save current text before navigating away
-      const targetIndex = this.vizVersionIndex - 1;
-      this.saveVizVersion();
-      this.vizVersionIndex = targetIndex;
-      this.vizText = this.session.vizVersions[this.vizVersionIndex].text;
+      if (this.versionIndex <= 0) return;
+      const targetIndex = this.versionIndex - 1;
+      this.saveVersion();
+      this.versionIndex = targetIndex;
+      this.draftText = this.session.versions[this.versionIndex].text;
     },
 
     nextVersion() {
-      if (this.vizVersionIndex >= this.session.vizVersions.length - 1) return;
-      const targetIndex = this.vizVersionIndex + 1;
-      this.saveVizVersion();
-      this.vizVersionIndex = targetIndex;
-      this.vizText = this.session.vizVersions[this.vizVersionIndex].text;
+      if (this.versionIndex >= this.session.versions.length - 1) return;
+      const targetIndex = this.versionIndex + 1;
+      this.saveVersion();
+      this.versionIndex = targetIndex;
+      this.draftText = this.session.versions[this.versionIndex].text;
     },
 
     // --- Export ---
@@ -236,16 +248,17 @@ Alpine.data('journal', () => ({
           const label = msg.role === 'user' ? '**You**' : '**Claude**';
           md += `${label}: ${msg.content}\n\n`;
         } else if (msg.type === 'snapshot') {
-          md += `---\n*Viz snapshot v${msg.version}*\n\n> ${msg.content.split('\n').join('\n> ')}\n\n---\n\n`;
+          const label = msg.snapshotLabel || MODE.snapshotLabel;
+          md += `---\n*${label} v${msg.version}*\n\n> ${msg.content.split('\n').join('\n> ')}\n\n---\n\n`;
         } else if (msg.type === 'nudge') {
           md += `*Nudge: ${msg.content}*\n\n`;
         }
       }
 
-      if (this.session.vizVersions.length > 0) {
-        md += `## Visualization Versions\n\n`;
-        for (let i = 0; i < this.session.vizVersions.length; i++) {
-          const v = this.session.vizVersions[i];
+      if (this.session.versions.length > 0) {
+        md += `## ${MODE.draftLabel} Versions\n\n`;
+        for (let i = 0; i < this.session.versions.length; i++) {
+          const v = this.session.versions[i];
           md += `### Version ${i + 1} — ${ts(v.timestamp)}\n\n${v.text}\n\n`;
         }
       }

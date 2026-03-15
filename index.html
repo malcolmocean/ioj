@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IOJ — Visualization Journal</title>
+  <title>IOJ</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -53,7 +53,7 @@
                 <div class="chat-msg system collapsed-msg">
                   <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
                     <span x-text="msg._expanded ? '▾' : '▸'"></span>
-                    Viz snapshot v<span x-text="msg.version"></span>
+                    <span x-text="(msg.snapshotLabel || mode.snapshotLabel) + ' v' + msg.version"></span>
                   </button>
                   <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
                 </div>
@@ -106,29 +106,29 @@
         <button @click="chatCollapsed = false">&rarr; Chat</button>
       </div>
 
-      <!-- Viz Column -->
-      <div class="column viz-column" x-show="!vizCollapsed">
+      <!-- Draft Column -->
+      <div class="column viz-column" x-show="!draftCollapsed">
         <div class="column-header">
-          <span>Viz</span>
-          <button @click="vizCollapsed = true" class="collapse-btn">&rarr;</button>
+          <span x-text="mode.draftLabel"></span>
+          <button @click="draftCollapsed = true" class="collapse-btn">&rarr;</button>
         </div>
 
-        <!-- Viz Textarea -->
+        <!-- Draft Textarea -->
         <div class="viz-area">
           <textarea
-            x-model="vizText"
-            @input="onVizInput()"
-            placeholder="Start writing your visualization..."
+            x-model="draftText"
+            @input="onDraftInput()"
+            :placeholder="mode.draftPlaceholder"
             class="viz-textarea"
           ></textarea>
         </div>
 
         <!-- Version Nav -->
         <div class="version-nav">
-          <button @click="prevVersion()" :disabled="vizVersionIndex <= 0">&lt;</button>
-          <span x-text="session.vizVersions.length === 0 ? 'no versions' : (vizVersionIndex + 1) + '/' + session.vizVersions.length"></span>
-          <button @click="nextVersion()" :disabled="vizVersionIndex >= session.vizVersions.length - 1">&gt;</button>
-          <button @click="saveVizVersion()" class="save-btn">Save</button>
+          <button @click="prevVersion()" :disabled="versionIndex <= 0">&lt;</button>
+          <span x-text="session.versions.length === 0 ? 'no versions' : (versionIndex + 1) + '/' + session.versions.length"></span>
+          <button @click="nextVersion()" :disabled="versionIndex >= session.versions.length - 1">&gt;</button>
+          <button @click="saveVersion()" class="save-btn">Save</button>
         </div>
 
         <!-- Nudge Area -->
@@ -137,9 +137,9 @@
         </div>
       </div>
 
-      <!-- Collapsed viz indicator -->
-      <div x-show="vizCollapsed" class="collapsed-indicator">
-        <button @click="vizCollapsed = false">Viz &larr;</button>
+      <!-- Collapsed draft indicator -->
+      <div x-show="draftCollapsed" class="collapsed-indicator">
+        <button @click="draftCollapsed = false"><span x-text="mode.draftLabel"></span> &larr;</button>
       </div>
 
       <!-- Export -->
