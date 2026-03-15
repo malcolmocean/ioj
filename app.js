@@ -8,7 +8,12 @@ import { parseRoute, setRoute, DEFAULT_MODE } from './modes/index.js';
 // Resolve mode + session from hash
 let route = parseRoute();
 if (!route) {
+  // No valid hash at all — default to viz with new session
   setRoute(DEFAULT_MODE, generateId());
+  route = parseRoute();
+} else if (!route.sessionId) {
+  // Mode specified but no session ID (e.g. #draft) — generate one
+  setRoute(route.mode.id, generateId());
   route = parseRoute();
 }
 const MODE = route.mode;

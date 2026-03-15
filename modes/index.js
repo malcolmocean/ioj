@@ -17,7 +17,11 @@ export function parseRoute() {
   if (!hash) return null;
 
   const colonIndex = hash.indexOf(':');
-  if (colonIndex === -1) return null;
+  if (colonIndex === -1) {
+    // Just a mode name with no session ID (e.g. #draft)
+    if (modes[hash]) return { mode: modes[hash], sessionId: null };
+    return null;
+  }
 
   const modeId = hash.substring(0, colonIndex);
   const sessionId = hash.substring(colonIndex + 1);
