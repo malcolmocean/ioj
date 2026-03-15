@@ -133,7 +133,7 @@ Alpine.data('journal', () => ({
 
     resetNudgeTimer() {
       clearTimeout(this._nudgeTimer);
-      const delay = 20000 + Math.random() * 20000; // 20-40s
+      const delay = 10000 + Math.random() * 15000; // 10-25s
       this._nudgeTimer = setTimeout(() => this.triggerNudge(), delay);
     },
 
