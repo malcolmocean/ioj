@@ -140,6 +140,8 @@ Alpine.data('journal', () => ({
     async triggerNudge() {
       if (this.streaming || !this.vizText.trim() || !this.apiKey) return;
 
+      this.saveVizVersion();
+
       const nudgeRequest = {
         role: 'user',
         type: 'nudge-request',
