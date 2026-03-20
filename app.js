@@ -173,16 +173,36 @@ Alpine.data('journal', () => ({
         const systemPrompt = buildSystemPrompt(MODE.systemPrompt, this.session.context, this.draftText);
         const fullText = await sendMessage(
           this.apiKey, systemPrompt, this.session.conversation, MODE.maxTokensNudge,
-          (partial) => { this.latestNudge = partial; }
+          (partial) => {
+            if (partial.startsWith('[CHAT]')) {
+              this.streamingType = 'chat';
+              this.streamingText = partial.replace(/^\[CHAT\]\s*/, '');
+            } else {
+              this.latestNudge = partial;
+            }
+          }
         );
 
-        this.session.conversation.push({ role: 'assistant', type: 'nudge', content: fullText, timestamp: new Date().toISOString() });
-        // Toggle visibility to re-trigger fade-in
-        this.nudgeVisible = false;
-        this.$nextTick(() => {
-          this.latestNudge = fullText;
-          this.nudgeVisible = true;
-        });
+        // Route [CHAT]-prefixed nudges to chat panel instead of nudge area
+        const isChat = fullText.startsWith('[CHAT]');
+        const cleanText = isChat ? fullText.replace(/^\[CHAT\]\s*/, '') : fullText;
+
+        if (isChat) {
+          this.session.conversation.push({ role: 'assistant', type: 'chat', content: cleanText, timestamp: new Date().toISOString() });
+          this.$nextTick(() => {
+            if (this.$refs.chatMessages) {
+              this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+            }
+          });
+        } else {
+          this.session.conversation.push({ role: 'assistant', type: 'nudge', content: cleanText, timestamp: new Date().toISOString() });
+          // Toggle visibility to re-trigger fade-in
+          this.nudgeVisible = false;
+          this.$nextTick(() => {
+            this.latestNudge = cleanText;
+            this.nudgeVisible = true;
+          });
+        }
         await saveSession(MODE.id, this.session);
       } catch (e) {
         this.latestNudge = `(nudge error: ${e.message})`;
