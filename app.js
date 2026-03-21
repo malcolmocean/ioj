@@ -41,6 +41,8 @@ Alpine.data('journal', () => ({
     versionIndex: -1,
     chatCollapsed: false,
     draftCollapsed: false,
+    activeTab: 'viz',       // mobile: which tab is showing
+    unreadChat: 0,          // mobile: unread chat message count
     streaming: false,
     streamingText: '',
     streamingType: '', // 'chat' or 'nudge'
@@ -189,6 +191,8 @@ Alpine.data('journal', () => ({
 
         if (isChat) {
           this.session.conversation.push({ role: 'assistant', type: 'chat', content: cleanText, timestamp: new Date().toISOString() });
+          // Bump unread count if user is on viz tab (mobile)
+          if (this.activeTab !== 'chat') this.unreadChat++;
           this.$nextTick(() => {
             if (this.$refs.chatMessages) {
               this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;

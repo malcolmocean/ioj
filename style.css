@@ -253,6 +253,71 @@ body {
   color: #666;
 }
 
+/* Mobile tabs */
+.mobile-tabs {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .mobile-tabs {
+    display: flex;
+    border-bottom: 1px solid #e0e0e0;
+    flex-shrink: 0;
+  }
+  .mobile-tabs button {
+    flex: 1;
+    padding: 10px 0;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    font-size: 14px;
+    color: #888;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mobile-tabs button.active {
+    color: #2a2a2a;
+    border-bottom-color: #2a2a2a;
+  }
+  .unread-badge {
+    color: #c44;
+    font-size: 12px;
+    margin-left: 2px;
+  }
+
+  .app-container {
+    flex-direction: column;
+  }
+  .column {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  .chat-column {
+    border-right: none;
+  }
+  /* Hide column headers on mobile — tabs replace them */
+  .column-header {
+    display: none;
+  }
+  /* Hide collapsed indicators on mobile */
+  .collapsed-indicator {
+    display: none !important;
+  }
+  /* Hide inactive tab column */
+  .mobile-hidden {
+    display: none !important;
+  }
+  /* Export bar repositioned */
+  .export-bar {
+    position: static;
+    padding: 8px 12px;
+    justify-content: flex-end;
+    border-top: 1px solid #e0e0e0;
+    flex-shrink: 0;
+  }
+}
+
 /* Dark mode */
 @media (prefers-color-scheme: dark) {
   body { background: #1a1a1a; color: #e0e0e0; }
@@ -280,4 +345,8 @@ body {
   .nudge-area { border-top-color: #333; }
   .nudge-text { color: #999; }
   .export-bar button { background: #2a2a2a; border-color: #444; color: #999; }
+  .mobile-tabs { border-bottom-color: #333; }
+  .mobile-tabs button { color: #888; }
+  .mobile-tabs button.active { color: #e0e0e0; border-bottom-color: #e0e0e0; }
+  .unread-badge { color: #e55; }
 }

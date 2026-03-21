@@ -20,8 +20,24 @@
     <!-- Main App -->
     <div x-show="apiKey" class="app-container">
 
+      <!-- Mobile Tab Bar -->
+      <div class="mobile-tabs">
+        <button
+          :class="{ active: activeTab === 'chat' }"
+          @click="activeTab = 'chat'; unreadChat = 0; $nextTick(() => { if ($refs.chatMessages) $refs.chatMessages.scrollTop = $refs.chatMessages.scrollHeight })"
+        >
+          Chat
+          <span x-show="unreadChat > 0" class="unread-badge" x-text="'(' + unreadChat + ')'"></span>
+        </button>
+        <button
+          :class="{ active: activeTab === 'viz' }"
+          @click="activeTab = 'viz'"
+          x-text="mode.draftLabel"
+        ></button>
+      </div>
+
       <!-- Chat Column -->
-      <div class="column chat-column" x-show="!chatCollapsed">
+      <div class="column chat-column" :class="{ 'mobile-hidden': activeTab !== 'chat' }" x-show="!chatCollapsed">
         <div class="column-header">
           <button @click="chatCollapsed = true" class="collapse-btn">&larr;</button>
           <span>Chat</span>
@@ -107,7 +123,7 @@
       </div>
 
       <!-- Draft Column -->
-      <div class="column viz-column" x-show="!draftCollapsed">
+      <div class="column viz-column" :class="{ 'mobile-hidden': activeTab !== 'viz' }" x-show="!draftCollapsed">
         <div class="column-header">
           <span x-text="mode.draftLabel"></span>
           <button @click="draftCollapsed = true" class="collapse-btn">&rarr;</button>
