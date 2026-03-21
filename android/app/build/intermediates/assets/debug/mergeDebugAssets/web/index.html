@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IOJ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" x-data="journal()" x-init="init()">
+
+    <!-- API Key Setup -->
+    <div x-show="!apiKey" class="setup">
+      <h1>IOJ</h1>
+      <p>Enter your Anthropic API key to get started.</p>
+      <input type="password" x-model="apiKeyInput" placeholder="sk-ant-..." @keydown.enter="saveApiKey()">
+      <button @click="saveApiKey()">Save</button>
+    </div>
+
+    <!-- Main App -->
+    <div x-show="apiKey" class="app-container">
+
+      <!-- Mobile Tab Bar -->
+      <div class="mobile-tabs">
+        <button
+          :class="{ active: activeTab === 'chat' }"
+          @click="activeTab = 'chat'; unreadChat = 0; $nextTick(() => { if ($refs.chatMessages) $refs.chatMessages.scrollTop = $refs.chatMessages.scrollHeight })"
+        >
+          Chat
+          <span x-show="unreadChat > 0" class="unread-badge" x-text="'(' + unreadChat + ')'"></span>
+        </button>
+        <button
+          :class="{ active: activeTab === 'viz' }"
+          @click="activeTab = 'viz'"
+          x-text="mode.draftLabel"
+        ></button>
+      </div>
+
+      <!-- Chat Column -->
+      <div class="column chat-column" :class="{ 'mobile-hidden': activeTab !== 'chat' }" x-show="!chatCollapsed">
+        <div class="column-header">
+          <button @click="chatCollapsed = true" class="collapse-btn">&larr;</button>
+          <span>Chat</span>
+        </div>
+
+        <!-- Persistent Context -->
+        <div class="context-box">
+          <textarea
+            x-model="session.context"
+            @input="debounceSaveSession()"
+            placeholder="Context about me (who I am, what I'm working on)..."
+            rows="3"
+          ></textarea>
+        </div>
+
+        <!-- Chat Messages -->
+        <div class="chat-messages" x-ref="chatMessages">
+          <template x-for="(msg, i) in session.conversation" :key="i">
+            <div>
+              <!-- Chat messages -->
+              <template x-if="msg.type === 'chat'">
+                <div class="chat-msg" :class="msg.role">
+                  <div class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Snapshots (collapsed) -->
+              <template x-if="msg.type === 'snapshot'">
+                <div class="chat-msg system collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    <span x-text="(msg.snapshotLabel || mode.snapshotLabel) + ' v' + msg.version"></span>
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Nudge request (collapsed) -->
+              <template x-if="msg.type === 'nudge-request'">
+                <div class="chat-msg system collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    Nudge request
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+
+              <!-- Nudge response (collapsed) -->
+              <template x-if="msg.type === 'nudge'">
+                <div class="chat-msg assistant collapsed-msg">
+                  <button @click="msg._expanded = !msg._expanded" class="expand-toggle">
+                    <span x-text="msg._expanded ? '▾' : '▸'"></span>
+                    Nudge: <span x-text="msg.content.substring(0, 50) + (msg.content.length > 50 ? '...' : '')"></span>
+                  </button>
+                  <div x-show="msg._expanded" class="msg-content" x-text="msg.content"></div>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <!-- Streaming response (chat only, not nudge) -->
+          <div x-show="streaming && streamingType === 'chat'" class="chat-msg assistant">
+            <div class="msg-content" x-text="streamingText"></div>
+          </div>
+        </div>
+
+        <!-- Chat Input -->
+        <div class="chat-input">
+          <textarea
+            x-model="chatInput"
+            @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendChat() }"
+            placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
+            rows="2"
+          ></textarea>
+          <button @click="sendChat()" :disabled="streaming">Send</button>
+        </div>
+      </div>
+
+      <!-- Collapsed chat indicator -->
+      <div x-show="chatCollapsed" class="collapsed-indicator">
+        <button @click="chatCollapsed = false">&rarr; Chat</button>
+      </div>
+
+      <!-- Draft Column -->
+      <div class="column viz-column" :class="{ 'mobile-hidden': activeTab !== 'viz' }" x-show="!draftCollapsed">
+        <div class="column-header">
+          <span x-text="mode.draftLabel"></span>
+          <button @click="draftCollapsed = true" class="collapse-btn">&rarr;</button>
+        </div>
+
+        <!-- Draft Textarea -->
+        <div class="viz-area">
+          <textarea
+            x-model="draftText"
+            @input="onDraftInput()"
+            :placeholder="mode.draftPlaceholder"
+            class="viz-textarea"
+          ></textarea>
+        </div>
+
+        <!-- Version Nav -->
+        <div class="version-nav">
+          <button @click="prevVersion()" :disabled="versionIndex <= 0">&lt;</button>
+          <span x-text="session.versions.length === 0 ? 'no versions' : (versionIndex + 1) + '/' + session.versions.length"></span>
+          <button @click="nextVersion()" :disabled="versionIndex >= session.versions.length - 1">&gt;</button>
+          <button @click="saveVersion()" class="save-btn">Save</button>
+        </div>
+
+        <!-- Nudge Area -->
+        <div class="nudge-area">
+          <div x-show="nudgeVisible" x-text="latestNudge" class="nudge-text" x-transition:enter="nudge-enter" x-transition:enter-start="nudge-enter-start" x-transition:enter-end="nudge-enter-end"></div>
+        </div>
+      </div>
+
+      <!-- Collapsed draft indicator -->
+      <div x-show="draftCollapsed" class="collapsed-indicator">
+        <button @click="draftCollapsed = false"><span x-text="mode.draftLabel"></span> &larr;</button>
+      </div>
+
+      <!-- Export -->
+      <div class="export-bar">
+        <button @click="copySession()">Copy</button>
+        <button @click="downloadSession()">Download</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
