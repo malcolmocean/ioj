@@ -56,6 +56,7 @@ Alpine.data('journal', () => ({
     _autoSaveTimer: null,
     _nudgeTimer: null,
     _saveDebounceTimer: null,
+    _lastNormalizedDraft: '',
 
     async init() {
       this.apiKey = getApiKey();
@@ -70,6 +71,7 @@ Alpine.data('journal', () => ({
       if (this.session.versions.length > 0) {
         this.versionIndex = this.session.versions.length - 1;
         this.draftText = this.session.versions[this.versionIndex].text;
+        this._lastNormalizedDraft = this.draftText.trim().replace(/\s+/g, ' ');
       }
 
       // Restore latest nudge
@@ -197,6 +199,9 @@ Alpine.data('journal', () => ({
       const text = this.chatInput.trim();
       if (!text || this.streaming || !this.apiKey) return;
 
+      // Snapshot current draft so the LLM sees what the user was looking at
+      this.saveVersion();
+
       this.chatInput = '';
       this.isAtBottom = true;
       // Reset textarea height after clearing
@@ -231,6 +236,10 @@ Alpine.data('journal', () => ({
     // --- Draft Input & Timers ---
 
     onDraftInput() {
+      const normalized = this.draftText.trim().replace(/\s+/g, ' ');
+      if (normalized === this._lastNormalizedDraft) return;
+      this._lastNormalizedDraft = normalized;
+
       // Reset auto-save timer (2 min)
       clearTimeout(this._autoSaveTimer);
       this._autoSaveTimer = setTimeout(() => this.saveVersion(), 120000);
@@ -271,6 +280,8 @@ Alpine.data('journal', () => ({
             if (partial.startsWith('[CHAT]')) {
               this.streamingType = 'chat';
               this.streamingText = partial.replace(/^\[CHAT\]\s*/, '');
+            } else if ('[CHAT]'.startsWith(partial.trimStart())) {
+              // Still ambiguous — could be [CHAT] prefix, don't show yet
             } else {
               this.latestNudge = partial;
             }
@@ -310,9 +321,11 @@ Alpine.data('journal', () => ({
       const text = this.draftText.trim();
       if (!text) return;
 
-      // Deduplicate
+      // Deduplicate (normalize whitespace for comparison)
       const versions = this.session.versions;
-      if (versions.length > 0 && versions[versions.length - 1].text === text) {
+      const normalized = text.replace(/\s+/g, ' ');
+      const lastNormalized = versions.length > 0 ? versions[versions.length - 1].text.replace(/\s+/g, ' ') : '';
+      if (versions.length > 0 && normalized === lastNormalized) {
         if (requestNaming) this.nameCurrentSession();
         return;
       }

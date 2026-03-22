@@ -150,7 +150,10 @@
           <button @click="prevVersion()" :disabled="versionIndex <= 0">&lt;</button>
           <span x-text="session.versions.length === 0 ? 'no versions' : (versionIndex + 1) + '/' + session.versions.length"></span>
           <button @click="nextVersion()" :disabled="versionIndex >= session.versions.length - 1">&gt;</button>
-          <button @click="saveVersion(true)" class="save-btn">Save</button>
+          <button @click="saveVersion(true)" class="save-btn">Snapshot</button>
+          <button @click="triggerNudge()" :disabled="streaming || !draftText.trim() || !apiKey" class="nudge-btn">Nudge</button>
+          <button @click="copySession()">Copy</button>
+          <button @click="downloadSession()">Download</button>
         </div>
 
         <!-- Nudge Area -->
@@ -203,11 +206,6 @@
         <button @click="sessionsCollapsed = false; loadSessions()">Sessions &larr;</button>
       </div>
 
-      <!-- Export -->
-      <div class="export-bar">
-        <button @click="copySession()">Copy</button>
-        <button @click="downloadSession()">Download</button>
-      </div>
     </div>
 
   </div>
