@@ -13,7 +13,7 @@ storage, and links to them
   - oh yeah but we do want to snapshot there so that LATER LLM perspectives know what the thing looked like as of the time of that message
 
 complex
-- [ ] diff mode for long drafts
+- [x] diff mode for long drafts
 
 VIZ specific
 - what are you feeling as this goes?  every ending good
