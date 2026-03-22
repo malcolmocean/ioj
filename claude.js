@@ -49,14 +49,20 @@ export async function generateSessionName(apiKey, session) {
 
   const chatMsgs = (session.conversation || []).filter(m => m.type === 'chat');
   if (chatMsgs.length > 0) {
-    const sample = chatMsgs.slice(0, 6).map(m => `${m.role}: ${m.content}`).join('\n');
-    summary += `Chat:\n${sample}\n`;
+    if (chatMsgs.length <= 6) {
+      const sample = chatMsgs.map(m => `${m.role}: ${m.content}`).join('\n');
+      summary += `Chat:\n${sample}\n`;
+    } else {
+      const first = chatMsgs.slice(0, 3).map(m => `${m.role}: ${m.content}`).join('\n');
+      const last = chatMsgs.slice(-3).map(m => `${m.role}: ${m.content}`).join('\n');
+      const truncated = chatMsgs.length - 6;
+      summary += `Chat:\n${first}\n...${truncated} messages truncated...\n${last}\n`;
+    }
   }
 
   const versions = session.versions || [];
   if (versions.length > 0) {
-    const latest = versions[versions.length - 1].text;
-    summary += `Draft:\n${latest.substring(0, 500)}\n`;
+    summary += `Draft:\n${versions[versions.length - 1].text}\n`;
   }
 
   if (!summary.trim()) return null;
@@ -72,7 +78,7 @@ export async function generateSessionName(apiKey, session) {
     body: JSON.stringify({
       model: NAMING_MODEL,
       max_tokens: 20,
-      system: 'Give this journalling session a short name (2-5 words). Reply with ONLY the name, no quotes or punctuation.',
+      system: 'Give this journalling session a short name (2-5 words). Focus on the concrete topic — for drafts, name it like a post title; for visualizations, mention a vivid detail from the content. Reply with ONLY the name, no quotes or punctuation.',
       messages: [{ role: 'user', content: summary }]
     })
   });
