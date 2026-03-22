@@ -2,6 +2,7 @@
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
+const NAMING_MODEL = 'claude-haiku-4-5-20251001';
 
 export function buildSystemPrompt(template, context, draftText) {
   return template
@@ -35,6 +36,52 @@ export function conversationToApiMessages(conversation) {
   }
 
   return apiMessages;
+}
+
+/**
+ * Generate a short name for a session based on its content.
+ * Uses Haiku for speed/cost. Returns a 2-5 word name string.
+ */
+export async function generateSessionName(apiKey, session) {
+  // Build a summary of session content to name from
+  let summary = '';
+  if (session.context) summary += `Context: ${session.context}\n`;
+
+  const chatMsgs = (session.conversation || []).filter(m => m.type === 'chat');
+  if (chatMsgs.length > 0) {
+    const sample = chatMsgs.slice(0, 6).map(m => `${m.role}: ${m.content}`).join('\n');
+    summary += `Chat:\n${sample}\n`;
+  }
+
+  const versions = session.versions || [];
+  if (versions.length > 0) {
+    const latest = versions[versions.length - 1].text;
+    summary += `Draft:\n${latest.substring(0, 500)}\n`;
+  }
+
+  if (!summary.trim()) return null;
+
+  const response = await fetch(ANTHROPIC_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: NAMING_MODEL,
+      max_tokens: 20,
+      system: 'Give this journalling session a short name (2-5 words). Reply with ONLY the name, no quotes or punctuation.',
+      messages: [{ role: 'user', content: summary }]
+    })
+  });
+
+  if (!response.ok) return null;
+
+  const data = await response.json();
+  const name = data.content?.[0]?.text?.trim();
+  return name || null;
 }
 
 export async function sendMessage(apiKey, systemPrompt, conversation, maxTokens, onChunk) {

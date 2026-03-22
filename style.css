@@ -253,6 +253,80 @@ body {
   color: #666;
 }
 
+/* Sessions Column */
+.sessions-column {
+  border-left: 1px solid #e0e0e0;
+  max-width: 280px;
+}
+
+.sessions-actions {
+  padding: 8px;
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid #e0e0e0;
+  flex-shrink: 0;
+}
+.sessions-actions button {
+  padding: 4px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+  font-size: 12px;
+  color: #666;
+}
+.sessions-actions .refresh-btn {
+  margin-left: auto;
+}
+
+.sessions-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.session-item {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+.session-item:hover {
+  background: #f0f0ec;
+}
+.session-item.current {
+  background: #e8f0fe;
+}
+
+.session-label {
+  font-size: 13px;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.session-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: #999;
+  margin-top: 3px;
+}
+
+.session-mode {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sessions-empty {
+  padding: 20px;
+  text-align: center;
+  color: #999;
+  font-size: 13px;
+}
+
 /* Mobile tabs */
 .mobile-tabs {
   display: none;
@@ -308,6 +382,11 @@ body {
   .mobile-hidden {
     display: none !important;
   }
+  /* Sessions column full width on mobile */
+  .sessions-column {
+    max-width: none;
+    border-left: none;
+  }
   /* Export bar repositioned */
   .export-bar {
     position: static;
@@ -349,4 +428,10 @@ body {
   .mobile-tabs button { color: #888; }
   .mobile-tabs button.active { color: #e0e0e0; border-bottom-color: #e0e0e0; }
   .unread-badge { color: #e55; }
+  .sessions-column { border-left-color: #333; }
+  .sessions-actions { border-bottom-color: #333; }
+  .sessions-actions button { background: #2a2a2a; border-color: #444; color: #999; }
+  .session-item:hover { background: #2a2a2a; }
+  .session-item.current { background: #1e3a5f; }
+  .session-meta { color: #777; }
 }

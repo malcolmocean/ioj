@@ -34,6 +34,10 @@
           @click="activeTab = 'viz'"
           x-text="mode.draftLabel"
         ></button>
+        <button
+          :class="{ active: activeTab === 'sessions' }"
+          @click="activeTab = 'sessions'; loadSessions()"
+        >Sessions</button>
       </div>
 
       <!-- Chat Column -->
@@ -144,7 +148,7 @@
           <button @click="prevVersion()" :disabled="versionIndex <= 0">&lt;</button>
           <span x-text="session.versions.length === 0 ? 'no versions' : (versionIndex + 1) + '/' + session.versions.length"></span>
           <button @click="nextVersion()" :disabled="versionIndex >= session.versions.length - 1">&gt;</button>
-          <button @click="saveVersion()" class="save-btn">Save</button>
+          <button @click="saveVersion(true)" class="save-btn">Save</button>
         </div>
 
         <!-- Nudge Area -->
@@ -156,6 +160,45 @@
       <!-- Collapsed draft indicator -->
       <div x-show="draftCollapsed" class="collapsed-indicator">
         <button @click="draftCollapsed = false"><span x-text="mode.draftLabel"></span> &larr;</button>
+      </div>
+
+      <!-- Sessions Column -->
+      <div class="column sessions-column" :class="{ 'mobile-hidden': activeTab !== 'sessions' }" x-show="!sessionsCollapsed">
+        <div class="column-header">
+          <span>Sessions</span>
+          <button @click="sessionsCollapsed = true" class="collapse-btn">&rarr;</button>
+        </div>
+
+        <div class="sessions-actions">
+          <button @click="newSession('viz')">+ Viz</button>
+          <button @click="newSession('draft')">+ Draft</button>
+          <button @click="loadSessions()" class="refresh-btn">Refresh</button>
+        </div>
+
+        <div class="sessions-list">
+          <template x-for="s in sessionsList" :key="s.mode + '-' + s.sessionId">
+            <a
+              class="session-item"
+              :class="{ current: s.sessionId === session.id && s.mode === mode.id }"
+              :href="'#' + s.mode + ':' + s.sessionId"
+              @click.prevent="navigateToSession(s)"
+            >
+              <div class="session-label" x-text="sessionLabel(s)"></div>
+              <div class="session-meta">
+                <span class="session-mode" x-text="s.mode"></span>
+                <span x-text="s.messageCount + ' msgs'"></span>
+                <span x-text="s.versionCount + ' ver'"></span>
+                <span x-text="new Date(s.updatedAt).toLocaleDateString()"></span>
+              </div>
+            </a>
+          </template>
+          <div x-show="sessionsList.length === 0" class="sessions-empty">No sessions found</div>
+        </div>
+      </div>
+
+      <!-- Collapsed sessions indicator -->
+      <div x-show="sessionsCollapsed" class="collapsed-indicator">
+        <button @click="sessionsCollapsed = false; loadSessions()">Sessions &larr;</button>
       </div>
 
       <!-- Export -->

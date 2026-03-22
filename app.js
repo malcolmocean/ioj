@@ -1,8 +1,8 @@
 // app.js — Alpine.js component for IOJ journalling app
 
 import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3/dist/module.esm.js';
-import { loadSession, saveSession, getApiKey, setApiKey, generateId } from './storage.js';
-import { buildSystemPrompt, sendMessage } from './claude.js';
+import { loadSession, saveSession, getApiKey, setApiKey, generateId, listSessions } from './storage.js';
+import { buildSystemPrompt, sendMessage, generateSessionName } from './claude.js';
 import { parseRoute, setRoute, DEFAULT_MODE } from './modes/index.js';
 
 // Resolve mode + session from hash
@@ -48,6 +48,8 @@ Alpine.data('journal', () => ({
     streamingType: '', // 'chat' or 'nudge'
     latestNudge: '',
     nudgeVisible: false,
+    sessionsList: [],
+    sessionsCollapsed: true,
 
     // Timers
     _autoSaveTimer: null,
@@ -57,6 +59,11 @@ Alpine.data('journal', () => ({
     async init() {
       this.apiKey = getApiKey();
       this.session = await loadSession(MODE.id, SESSION_ID);
+
+      // Set title from session name if available
+      if (this.session.name) {
+        document.title = `${this.session.name} — ${MODE.title}`;
+      }
 
       // Restore draft text from latest version
       if (this.session.versions.length > 0) {
@@ -82,6 +89,9 @@ Alpine.data('journal', () => ({
           this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
         }
       });
+
+      // Name any unnamed sessions in the background
+      this.nameUnnamedSessions();
     },
 
     // --- API Key ---
@@ -98,6 +108,58 @@ Alpine.data('journal', () => ({
     debounceSaveSession() {
       clearTimeout(this._saveDebounceTimer);
       this._saveDebounceTimer = setTimeout(() => saveSession(MODE.id, this.session), 1000);
+    },
+
+    // --- Sessions ---
+
+    async loadSessions() {
+      this.sessionsList = await listSessions();
+    },
+
+    sessionLabel(s) {
+      if (s.name) return s.name;
+      if (s.context) return s.context.substring(0, 60) + (s.context.length > 60 ? '...' : '');
+      return `${s.mode} — ${s.sessionId}`;
+    },
+
+    navigateToSession(s) {
+      window.location.hash = `${s.mode}:${s.sessionId}`;
+      window.location.reload();
+    },
+
+    async nameCurrentSession() {
+      if (!this.apiKey) return;
+      const name = await generateSessionName(this.apiKey, this.session);
+      if (name) {
+        this.session.name = name;
+        document.title = `${name} — ${MODE.title}`;
+        await saveSession(MODE.id, this.session, { touch: false });
+      }
+    },
+
+    async nameUnnamedSessions() {
+      if (!this.apiKey) return;
+      const allSessions = await listSessions();
+      const unnamed = allSessions.filter(s =>
+        !s.name && (s.messageCount > 0 || s.versionCount > 0)
+      );
+      for (const s of unnamed) {
+        const full = await loadSession(s.mode, s.sessionId);
+        const name = await generateSessionName(this.apiKey, full);
+        if (name) {
+          full.name = name;
+          await saveSession(s.mode, full, { touch: false });
+          // Update current session object if it's the one we just named
+          if (s.sessionId === this.session.id && s.mode === MODE.id) {
+            this.session.name = name;
+          }
+        }
+      }
+    },
+
+    newSession(modeId) {
+      window.location.hash = `${modeId}:${generateId()}`;
+      window.location.reload();
     },
 
     // --- Chat ---
@@ -219,13 +281,16 @@ Alpine.data('journal', () => ({
 
     // --- Version Control ---
 
-    saveVersion() {
+    saveVersion(requestNaming = false) {
       const text = this.draftText.trim();
       if (!text) return;
 
       // Deduplicate
       const versions = this.session.versions;
-      if (versions.length > 0 && versions[versions.length - 1].text === text) return;
+      if (versions.length > 0 && versions[versions.length - 1].text === text) {
+        if (requestNaming) this.nameCurrentSession();
+        return;
+      }
 
       const version = { text, timestamp: new Date().toISOString() };
       versions.push(version);
@@ -242,6 +307,7 @@ Alpine.data('journal', () => ({
       });
 
       saveSession(MODE.id, this.session);
+      if (requestNaming) this.nameCurrentSession();
     },
 
     prevVersion() {
