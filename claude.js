@@ -1,11 +1,11 @@
 // claude.js — Anthropic API client for chat and nudge messages
 
+import { computeDiff } from './diff.js';
+import { config } from './config.js';
+
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
 const NAMING_MODEL = 'claude-haiku-4-5-20251001';
-
-import { computeDiff } from './diff.js';
-import { config } from './config.js';
 
 export function buildSystemPrompt(template, context, draftText) {
   return template
