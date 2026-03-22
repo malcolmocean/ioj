@@ -4,6 +4,9 @@ const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
 const NAMING_MODEL = 'claude-haiku-4-5-20251001';
 
+import { computeDiff } from './diff.js';
+import { config } from './config.js';
+
 export function buildSystemPrompt(template, context, draftText) {
   return template
     .replace('{{CONTEXT}}', context || '(none provided)')
@@ -11,26 +14,50 @@ export function buildSystemPrompt(template, context, draftText) {
 }
 
 export function conversationToApiMessages(conversation) {
-  // Convert our internal message format to Anthropic API format.
-  // Snapshots become user messages. Nudge requests become user messages.
-  // We need to merge consecutive same-role messages.
   const apiMessages = [];
+  let previousSnapshotText = null;
+  let consecutiveDiffs = 0;
 
   for (const msg of conversation) {
     const role = (msg.role === 'system' || msg.role === 'user') ? 'user' : 'assistant';
-    const content = msg.type === 'snapshot'
-      ? `[${msg.snapshotLabel || 'Snapshot'} v${msg.version}]:\n${msg.content}`
-      : msg.content;
+    let content;
+
+    if (msg.type === 'snapshot') {
+      const label = msg.snapshotLabel || 'Snapshot';
+      const wordCount = msg.content.split(/\s+/).filter(Boolean).length;
+      let useDiff = false;
+
+      if (
+        previousSnapshotText !== null &&
+        wordCount >= config.diffWordThreshold &&
+        consecutiveDiffs < config.diffReanchorInterval
+      ) {
+        const diff = computeDiff(previousSnapshotText, msg.content);
+        if (diff !== null && diff.length < msg.content.length) {
+          content = `[${label} v${msg.version} — diff from v${msg.version - 1}]:\n${diff}`;
+          useDiff = true;
+        }
+      }
+
+      if (!useDiff) {
+        content = `[${label} v${msg.version}]:\n${msg.content}`;
+        consecutiveDiffs = 0;
+      } else {
+        consecutiveDiffs++;
+      }
+
+      previousSnapshotText = msg.content;
+    } else {
+      content = msg.content;
+    }
 
     if (apiMessages.length > 0 && apiMessages[apiMessages.length - 1].role === role) {
-      // Merge consecutive same-role messages
       apiMessages[apiMessages.length - 1].content += '\n\n' + content;
     } else {
       apiMessages.push({ role, content });
     }
   }
 
-  // Ensure conversation starts with user message
   if (apiMessages.length > 0 && apiMessages[0].role === 'assistant') {
     apiMessages.unshift({ role: 'user', content: '(conversation start)' });
   }
