@@ -43,6 +43,7 @@ Alpine.data('journal', () => ({
     draftCollapsed: false,
     activeTab: 'viz',       // mobile: which tab is showing
     unreadChat: 0,          // mobile: unread chat message count
+    isAtBottom: true,
     streaming: false,
     streamingText: '',
     streamingType: '', // 'chat' or 'nudge'
@@ -83,10 +84,20 @@ Alpine.data('journal', () => ({
         this.saveVersion();
       });
 
-      // Scroll chat to bottom on load
+      // Autoscroll: track scroll position + observers to stay at bottom
       this.$nextTick(() => {
-        if (this.$refs.chatMessages) {
-          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+        const container = this.$refs.chatMessages;
+        if (container) {
+          container.scrollTop = container.scrollHeight;
+
+          container.addEventListener('scroll', () => {
+            const scrollBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+            this.isAtBottom = scrollBottom < 50;
+          });
+
+          // MutationObserver to catch new messages / streaming text changes
+          const mo = new MutationObserver(() => this.stayAtBottom());
+          mo.observe(container, { childList: true, subtree: true, characterData: true });
         }
       });
 
@@ -108,6 +119,24 @@ Alpine.data('journal', () => ({
     debounceSaveSession() {
       clearTimeout(this._saveDebounceTimer);
       this._saveDebounceTimer = setTimeout(() => saveSession(MODE.id, this.session), 1000);
+    },
+
+    // --- Autoscroll & autoheight ---
+
+    stayAtBottom() {
+      if (this.isAtBottom && this.$refs.chatMessages) {
+        requestAnimationFrame(() => {
+          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+        });
+      }
+    },
+
+    autoHeight(event) {
+      const el = event.target;
+      el.style.height = '0';
+      const minHeight = 44;
+      const maxHeight = 200;
+      el.style.height = Math.min(maxHeight, Math.max(minHeight, el.scrollHeight + 2)) + 'px';
     },
 
     // --- Sessions ---
@@ -169,6 +198,12 @@ Alpine.data('journal', () => ({
       if (!text || this.streaming || !this.apiKey) return;
 
       this.chatInput = '';
+      this.isAtBottom = true;
+      // Reset textarea height after clearing
+      this.$nextTick(() => {
+        const ta = this.$refs.chatInputArea;
+        if (ta) ta.style.height = '44px';
+      });
       this.session.conversation.push({ role: 'user', type: 'chat', content: text, timestamp: new Date().toISOString() });
       this.streaming = true;
       this.streamingType = 'chat';
@@ -191,11 +226,6 @@ Alpine.data('journal', () => ({
       this.streaming = false;
       this.streamingType = '';
       this.streamingText = '';
-      this.$nextTick(() => {
-        if (this.$refs.chatMessages) {
-          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
-        }
-      });
     },
 
     // --- Draft Input & Timers ---
@@ -255,11 +285,6 @@ Alpine.data('journal', () => ({
           this.session.conversation.push({ role: 'assistant', type: 'chat', content: cleanText, timestamp: new Date().toISOString() });
           // Bump unread count if user is on viz tab (mobile)
           if (this.activeTab !== 'chat') this.unreadChat++;
-          this.$nextTick(() => {
-            if (this.$refs.chatMessages) {
-              this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
-            }
-          });
         } else {
           this.session.conversation.push({ role: 'assistant', type: 'nudge', content: cleanText, timestamp: new Date().toISOString() });
           // Toggle visibility to re-trigger fade-in

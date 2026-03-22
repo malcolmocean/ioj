@@ -24,7 +24,7 @@
       <div class="mobile-tabs">
         <button
           :class="{ active: activeTab === 'chat' }"
-          @click="activeTab = 'chat'; unreadChat = 0; $nextTick(() => { if ($refs.chatMessages) $refs.chatMessages.scrollTop = $refs.chatMessages.scrollHeight })"
+          @click="activeTab = 'chat'; unreadChat = 0; isAtBottom = true; $nextTick(() => stayAtBottom())"
         >
           Chat
           <span x-show="unreadChat > 0" class="unread-badge" x-text="'(' + unreadChat + ')'"></span>
@@ -112,10 +112,12 @@
         <!-- Chat Input -->
         <div class="chat-input">
           <textarea
+            x-ref="chatInputArea"
             x-model="chatInput"
             @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendChat() }"
+            @input="autoHeight($event)"
             placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
-            rows="2"
+            rows="1"
           ></textarea>
           <button @click="sendChat()" :disabled="streaming">Send</button>
         </div>
