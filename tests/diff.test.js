@@ -112,6 +112,19 @@ describe('conversationToApiMessages with diffs', () => {
     assert.ok(combined.includes('[Viz snapshot v2]:'));
   });
 
+  it('sends full text when consecutive snapshots are identical', () => {
+    const conversation = [
+      { role: 'system', type: 'snapshot', version: 1, snapshotLabel: 'Viz snapshot', content: longText },
+      { role: 'user', type: 'chat', content: 'nice' },
+      { role: 'system', type: 'snapshot', version: 2, snapshotLabel: 'Viz snapshot', content: longText },
+    ];
+    const msgs = conversationToApiMessages(conversation);
+    const combined = msgs.map(m => m.content).join('\n');
+    // computeDiff returns null for identical texts, so falls back to full text
+    assert.ok(combined.includes('[Viz snapshot v2]:'));
+    assert.ok(!combined.includes('diff from'));
+  });
+
   it('disables diffs when threshold is Infinity', () => {
     const origThreshold = config.diffWordThreshold;
     config.diffWordThreshold = Infinity;
