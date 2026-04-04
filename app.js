@@ -1,7 +1,7 @@
 // app.js — Alpine.js component for IOJ journalling app
 
-import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3/dist/module.esm.js';
-import { loadSession, saveSession, getApiKey, setApiKey, generateId, listSessions } from './storage.js';
+import Alpine from './vendor/alpine.esm.js';
+import { loadSession, saveSession, deleteSession, getApiKey, setApiKey, generateId, listSessions } from './storage.js';
 import { buildSystemPrompt, sendMessage, generateSessionName } from './claude.js';
 import { parseRoute, setRoute, DEFAULT_MODE } from './modes/index.js';
 
@@ -145,6 +145,14 @@ Alpine.data('journal', () => ({
 
     async loadSessions() {
       this.sessionsList = await listSessions();
+    },
+
+    async removeSession(s) {
+      if (!confirm(`Delete "${this.sessionLabel(s)}"?`)) return;
+      await deleteSession(s.mode, s.sessionId);
+      this.sessionsList = this.sessionsList.filter(
+        x => !(x.mode === s.mode && x.sessionId === s.sessionId)
+      );
     },
 
     sessionLabel(s) {

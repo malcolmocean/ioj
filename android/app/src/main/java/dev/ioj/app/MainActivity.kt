@@ -2,6 +2,8 @@ package dev.ioj.app
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -44,7 +46,12 @@ class MainActivity : ComponentActivity() {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
             }
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                    Log.d("IOJ", "${msg.sourceId()}:${msg.lineNumber()} ${msg.message()}")
+                    return true
+                }
+            }
         }
 
         container.addView(

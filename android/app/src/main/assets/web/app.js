@@ -1,8 +1,8 @@
 // app.js — Alpine.js component for IOJ journalling app
 
-import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3/dist/module.esm.js';
-import { loadSession, saveSession, getApiKey, setApiKey, generateId } from './storage.js';
-import { buildSystemPrompt, sendMessage } from './claude.js';
+import Alpine from './vendor/alpine.esm.js';
+import { loadSession, saveSession, deleteSession, getApiKey, setApiKey, generateId, listSessions } from './storage.js';
+import { buildSystemPrompt, sendMessage, generateSessionName } from './claude.js';
 import { parseRoute, setRoute, DEFAULT_MODE } from './modes/index.js';
 
 // Resolve mode + session from hash
@@ -43,25 +43,35 @@ Alpine.data('journal', () => ({
     draftCollapsed: false,
     activeTab: 'viz',       // mobile: which tab is showing
     unreadChat: 0,          // mobile: unread chat message count
+    isAtBottom: true,
     streaming: false,
     streamingText: '',
     streamingType: '', // 'chat' or 'nudge'
     latestNudge: '',
     nudgeVisible: false,
+    sessionsList: [],
+    sessionsCollapsed: true,
 
     // Timers
     _autoSaveTimer: null,
     _nudgeTimer: null,
     _saveDebounceTimer: null,
+    _lastNormalizedDraft: '',
 
     async init() {
       this.apiKey = getApiKey();
       this.session = await loadSession(MODE.id, SESSION_ID);
 
+      // Set title from session name if available
+      if (this.session.name) {
+        document.title = `${this.session.name} — ${MODE.title}`;
+      }
+
       // Restore draft text from latest version
       if (this.session.versions.length > 0) {
         this.versionIndex = this.session.versions.length - 1;
         this.draftText = this.session.versions[this.versionIndex].text;
+        this._lastNormalizedDraft = this.draftText.trim().replace(/\s+/g, ' ');
       }
 
       // Restore latest nudge
@@ -76,12 +86,25 @@ Alpine.data('journal', () => ({
         this.saveVersion();
       });
 
-      // Scroll chat to bottom on load
+      // Autoscroll: track scroll position + observers to stay at bottom
       this.$nextTick(() => {
-        if (this.$refs.chatMessages) {
-          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+        const container = this.$refs.chatMessages;
+        if (container) {
+          container.scrollTop = container.scrollHeight;
+
+          container.addEventListener('scroll', () => {
+            const scrollBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+            this.isAtBottom = scrollBottom < 50;
+          });
+
+          // MutationObserver to catch new messages / streaming text changes
+          const mo = new MutationObserver(() => this.stayAtBottom());
+          mo.observe(container, { childList: true, subtree: true, characterData: true });
         }
       });
+
+      // Name any unnamed sessions in the background
+      this.nameUnnamedSessions();
     },
 
     // --- API Key ---
@@ -100,13 +123,100 @@ Alpine.data('journal', () => ({
       this._saveDebounceTimer = setTimeout(() => saveSession(MODE.id, this.session), 1000);
     },
 
+    // --- Autoscroll & autoheight ---
+
+    stayAtBottom() {
+      if (this.isAtBottom && this.$refs.chatMessages) {
+        requestAnimationFrame(() => {
+          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+        });
+      }
+    },
+
+    autoHeight(event) {
+      const el = event.target;
+      el.style.height = '0';
+      const minHeight = 44;
+      const maxHeight = 200;
+      el.style.height = Math.min(maxHeight, Math.max(minHeight, el.scrollHeight + 2)) + 'px';
+    },
+
+    // --- Sessions ---
+
+    async loadSessions() {
+      this.sessionsList = await listSessions();
+    },
+
+    async removeSession(s) {
+      if (!confirm(`Delete "${this.sessionLabel(s)}"?`)) return;
+      await deleteSession(s.mode, s.sessionId);
+      this.sessionsList = this.sessionsList.filter(
+        x => !(x.mode === s.mode && x.sessionId === s.sessionId)
+      );
+    },
+
+    sessionLabel(s) {
+      if (s.name) return s.name;
+      if (s.context) return s.context.substring(0, 60) + (s.context.length > 60 ? '...' : '');
+      return `${s.mode} — ${s.sessionId}`;
+    },
+
+    navigateToSession(s) {
+      window.location.hash = `${s.mode}:${s.sessionId}`;
+      window.location.reload();
+    },
+
+    async nameCurrentSession() {
+      if (!this.apiKey) return;
+      const name = await generateSessionName(this.apiKey, this.session);
+      if (name) {
+        this.session.name = name;
+        document.title = `${name} — ${MODE.title}`;
+        await saveSession(MODE.id, this.session, { touch: false });
+      }
+    },
+
+    async nameUnnamedSessions() {
+      if (!this.apiKey) return;
+      const allSessions = await listSessions();
+      const unnamed = allSessions.filter(s =>
+        !s.name && (s.messageCount > 0 || s.versionCount > 0)
+      );
+      for (const s of unnamed) {
+        const full = await loadSession(s.mode, s.sessionId);
+        const name = await generateSessionName(this.apiKey, full);
+        if (name) {
+          full.name = name;
+          await saveSession(s.mode, full, { touch: false });
+          // Update current session object if it's the one we just named
+          if (s.sessionId === this.session.id && s.mode === MODE.id) {
+            this.session.name = name;
+          }
+        }
+      }
+    },
+
+    newSession(modeId) {
+      window.location.hash = `${modeId}:${generateId()}`;
+      window.location.reload();
+    },
+
     // --- Chat ---
 
     async sendChat() {
       const text = this.chatInput.trim();
       if (!text || this.streaming || !this.apiKey) return;
 
+      // Snapshot current draft so the LLM sees what the user was looking at
+      this.saveVersion();
+
       this.chatInput = '';
+      this.isAtBottom = true;
+      // Reset textarea height after clearing
+      this.$nextTick(() => {
+        const ta = this.$refs.chatInputArea;
+        if (ta) ta.style.height = '44px';
+      });
       this.session.conversation.push({ role: 'user', type: 'chat', content: text, timestamp: new Date().toISOString() });
       this.streaming = true;
       this.streamingType = 'chat';
@@ -129,16 +239,15 @@ Alpine.data('journal', () => ({
       this.streaming = false;
       this.streamingType = '';
       this.streamingText = '';
-      this.$nextTick(() => {
-        if (this.$refs.chatMessages) {
-          this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
-        }
-      });
     },
 
     // --- Draft Input & Timers ---
 
     onDraftInput() {
+      const normalized = this.draftText.trim().replace(/\s+/g, ' ');
+      if (normalized === this._lastNormalizedDraft) return;
+      this._lastNormalizedDraft = normalized;
+
       // Reset auto-save timer (2 min)
       clearTimeout(this._autoSaveTimer);
       this._autoSaveTimer = setTimeout(() => this.saveVersion(), 120000);
@@ -179,6 +288,8 @@ Alpine.data('journal', () => ({
             if (partial.startsWith('[CHAT]')) {
               this.streamingType = 'chat';
               this.streamingText = partial.replace(/^\[CHAT\]\s*/, '');
+            } else if ('[CHAT]'.startsWith(partial.trimStart())) {
+              // Still ambiguous — could be [CHAT] prefix, don't show yet
             } else {
               this.latestNudge = partial;
             }
@@ -193,11 +304,6 @@ Alpine.data('journal', () => ({
           this.session.conversation.push({ role: 'assistant', type: 'chat', content: cleanText, timestamp: new Date().toISOString() });
           // Bump unread count if user is on viz tab (mobile)
           if (this.activeTab !== 'chat') this.unreadChat++;
-          this.$nextTick(() => {
-            if (this.$refs.chatMessages) {
-              this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
-            }
-          });
         } else {
           this.session.conversation.push({ role: 'assistant', type: 'nudge', content: cleanText, timestamp: new Date().toISOString() });
           // Toggle visibility to re-trigger fade-in
@@ -219,13 +325,18 @@ Alpine.data('journal', () => ({
 
     // --- Version Control ---
 
-    saveVersion() {
+    saveVersion(requestNaming = false) {
       const text = this.draftText.trim();
       if (!text) return;
 
-      // Deduplicate
+      // Deduplicate (normalize whitespace for comparison)
       const versions = this.session.versions;
-      if (versions.length > 0 && versions[versions.length - 1].text === text) return;
+      const normalized = text.replace(/\s+/g, ' ');
+      const lastNormalized = versions.length > 0 ? versions[versions.length - 1].text.replace(/\s+/g, ' ') : '';
+      if (versions.length > 0 && normalized === lastNormalized) {
+        if (requestNaming) this.nameCurrentSession();
+        return;
+      }
 
       const version = { text, timestamp: new Date().toISOString() };
       versions.push(version);
@@ -242,6 +353,7 @@ Alpine.data('journal', () => ({
       });
 
       saveSession(MODE.id, this.session);
+      if (requestNaming) this.nameCurrentSession();
     },
 
     prevVersion() {

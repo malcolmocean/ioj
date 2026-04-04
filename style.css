@@ -272,19 +272,44 @@ body {
   padding: 4px;
 }
 
+.session-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.session-row:hover {
+  background: #f0f0ec;
+}
+.session-row:has(.session-item.current) {
+  background: #e8f0fe;
+}
 .session-item {
   display: block;
+  flex: 1;
+  min-width: 0;
   padding: 8px 10px;
-  border-radius: 6px;
   cursor: pointer;
   text-decoration: none;
   color: inherit;
 }
-.session-item:hover {
-  background: #f0f0ec;
+.delete-session-btn {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  margin-right: 6px;
+  background: none;
+  border: none;
+  color: #999;
+  font-size: 16px;
+  cursor: pointer;
+  border-radius: 4px;
+  opacity: 0;
 }
-.session-item.current {
-  background: #e8f0fe;
+.session-row:hover .delete-session-btn {
+  opacity: 1;
+}
+.delete-session-btn:hover {
+  background: #e0e0e0;
+  color: #c00;
 }
 
 .session-label {
@@ -374,6 +399,9 @@ body {
     max-width: none;
     border-left: none;
   }
+  .delete-session-btn {
+    opacity: 1;
+  }
 }
 
 /* Dark mode */
@@ -409,7 +437,9 @@ body {
   .sessions-column { border-left-color: #333; }
   .sessions-actions { border-bottom-color: #333; }
   .sessions-actions button { background: #2a2a2a; border-color: #444; color: #999; }
-  .session-item:hover { background: #2a2a2a; }
-  .session-item.current { background: #1e3a5f; }
+  .session-row:hover { background: #2a2a2a; }
+  .session-row:has(.session-item.current) { background: #1e3a5f; }
+  .delete-session-btn { color: #666; }
+  .delete-session-btn:hover { background: #333; color: #f55; }
   .session-meta { color: #777; }
 }

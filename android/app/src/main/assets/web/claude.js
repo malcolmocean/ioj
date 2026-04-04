@@ -1,7 +1,11 @@
 // claude.js — Anthropic API client for chat and nudge messages
 
+import { computeDiff } from './diff.js';
+import { config } from './config.js';
+
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
+const NAMING_MODEL = 'claude-haiku-4-5-20251001';
 
 export function buildSystemPrompt(template, context, draftText) {
   return template
@@ -10,31 +14,107 @@ export function buildSystemPrompt(template, context, draftText) {
 }
 
 export function conversationToApiMessages(conversation) {
-  // Convert our internal message format to Anthropic API format.
-  // Snapshots become user messages. Nudge requests become user messages.
-  // We need to merge consecutive same-role messages.
   const apiMessages = [];
+  let previousSnapshotText = null;
+  let consecutiveDiffs = 0;
 
   for (const msg of conversation) {
     const role = (msg.role === 'system' || msg.role === 'user') ? 'user' : 'assistant';
-    const content = msg.type === 'snapshot'
-      ? `[${msg.snapshotLabel || 'Snapshot'} v${msg.version}]:\n${msg.content}`
-      : msg.content;
+    let content;
+
+    if (msg.type === 'snapshot') {
+      const label = msg.snapshotLabel || 'Snapshot';
+      const wordCount = msg.content.split(/\s+/).filter(Boolean).length;
+      let useDiff = false;
+
+      if (
+        previousSnapshotText !== null &&
+        wordCount >= config.diffWordThreshold &&
+        consecutiveDiffs < config.diffReanchorInterval
+      ) {
+        const diff = computeDiff(previousSnapshotText, msg.content);
+        if (diff !== null && diff.length < msg.content.length) {
+          content = `[${label} v${msg.version} — diff from v${msg.version - 1}]:\n${diff}`;
+          useDiff = true;
+        }
+      }
+
+      if (!useDiff) {
+        content = `[${label} v${msg.version}]:\n${msg.content}`;
+        consecutiveDiffs = 0;
+      } else {
+        consecutiveDiffs++;
+      }
+
+      previousSnapshotText = msg.content;
+    } else {
+      content = msg.content;
+    }
 
     if (apiMessages.length > 0 && apiMessages[apiMessages.length - 1].role === role) {
-      // Merge consecutive same-role messages
       apiMessages[apiMessages.length - 1].content += '\n\n' + content;
     } else {
       apiMessages.push({ role, content });
     }
   }
 
-  // Ensure conversation starts with user message
   if (apiMessages.length > 0 && apiMessages[0].role === 'assistant') {
     apiMessages.unshift({ role: 'user', content: '(conversation start)' });
   }
 
   return apiMessages;
+}
+
+/**
+ * Generate a short name for a session based on its content.
+ * Uses Haiku for speed/cost. Returns a 2-5 word name string.
+ */
+export async function generateSessionName(apiKey, session) {
+  // Build a summary of session content to name from
+  let summary = '';
+  if (session.context) summary += `Context: ${session.context}\n`;
+
+  const chatMsgs = (session.conversation || []).filter(m => m.type === 'chat');
+  if (chatMsgs.length > 0) {
+    if (chatMsgs.length <= 6) {
+      const sample = chatMsgs.map(m => `${m.role}: ${m.content}`).join('\n');
+      summary += `Chat:\n${sample}\n`;
+    } else {
+      const first = chatMsgs.slice(0, 3).map(m => `${m.role}: ${m.content}`).join('\n');
+      const last = chatMsgs.slice(-3).map(m => `${m.role}: ${m.content}`).join('\n');
+      const truncated = chatMsgs.length - 6;
+      summary += `Chat:\n${first}\n...${truncated} messages truncated...\n${last}\n`;
+    }
+  }
+
+  const versions = session.versions || [];
+  if (versions.length > 0) {
+    summary += `Draft:\n${versions[versions.length - 1].text}\n`;
+  }
+
+  if (!summary.trim()) return null;
+
+  const response = await fetch(ANTHROPIC_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: NAMING_MODEL,
+      max_tokens: 20,
+      system: 'Give this journalling session a short name (2-5 words). Focus on the concrete topic — for drafts, name it like a post title; for visualizations, mention a vivid detail from the content. Reply with ONLY the name, no quotes or punctuation.',
+      messages: [{ role: 'user', content: summary }]
+    })
+  });
+
+  if (!response.ok) return null;
+
+  const data = await response.json();
+  const name = data.content?.[0]?.text?.trim();
+  return name || null;
 }
 
 export async function sendMessage(apiKey, systemPrompt, conversation, maxTokens, onChunk) {

@@ -34,6 +34,8 @@ IMPORTANT BEHAVIORAL RULES:
 - NEVER repeat a question you've already asked — check your prior nudges in the conversation.
 - Be brief. This is their space, not yours.
 
+NOTE ON SNAPSHOTS: Historical snapshots in the conversation may appear as unified diffs (showing only what changed from the previous version) rather than full text. The current full text is always available in CURRENT DRAFT TEXT below.
+
 USER'S PERSISTENT CONTEXT:
 {{CONTEXT}}
 

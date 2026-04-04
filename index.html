@@ -36,7 +36,7 @@
         ></button>
         <button
           :class="{ active: activeTab === 'sessions' }"
-          @click="activeTab = 'sessions'; loadSessions()"
+          @click="activeTab = 'sessions'; sessionsCollapsed = false; loadSessions()"
         >Sessions</button>
       </div>
 
@@ -182,20 +182,23 @@
 
         <div class="sessions-list">
           <template x-for="s in sessionsList" :key="s.mode + '-' + s.sessionId">
-            <a
-              class="session-item"
-              :class="{ current: s.sessionId === session.id && s.mode === mode.id }"
-              :href="'#' + s.mode + ':' + s.sessionId"
-              @click.prevent="navigateToSession(s)"
-            >
-              <div class="session-label" x-text="sessionLabel(s)"></div>
-              <div class="session-meta">
-                <span class="session-mode" x-text="s.mode"></span>
-                <span x-text="s.messageCount + ' msgs'"></span>
-                <span x-text="s.versionCount + ' ver'"></span>
-                <span x-text="new Date(s.updatedAt).toLocaleDateString()"></span>
-              </div>
-            </a>
+            <div class="session-row">
+              <a
+                class="session-item"
+                :class="{ current: s.sessionId === session.id && s.mode === mode.id }"
+                :href="'#' + s.mode + ':' + s.sessionId"
+                @click.prevent="navigateToSession(s)"
+              >
+                <div class="session-label" x-text="sessionLabel(s)"></div>
+                <div class="session-meta">
+                  <span class="session-mode" x-text="s.mode"></span>
+                  <span x-text="s.messageCount + ' msgs'"></span>
+                  <span x-text="s.versionCount + ' ver'"></span>
+                  <span x-text="new Date(s.updatedAt).toLocaleDateString()"></span>
+                </div>
+              </a>
+              <button class="delete-session-btn" @click="removeSession(s)">&times;</button>
+            </div>
           </template>
           <div x-show="sessionsList.length === 0" class="sessions-empty">No sessions found</div>
         </div>

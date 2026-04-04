@@ -24,7 +24,7 @@
       <div class="mobile-tabs">
         <button
           :class="{ active: activeTab === 'chat' }"
-          @click="activeTab = 'chat'; unreadChat = 0; $nextTick(() => { if ($refs.chatMessages) $refs.chatMessages.scrollTop = $refs.chatMessages.scrollHeight })"
+          @click="activeTab = 'chat'; unreadChat = 0; isAtBottom = true; $nextTick(() => stayAtBottom())"
         >
           Chat
           <span x-show="unreadChat > 0" class="unread-badge" x-text="'(' + unreadChat + ')'"></span>
@@ -34,6 +34,10 @@
           @click="activeTab = 'viz'"
           x-text="mode.draftLabel"
         ></button>
+        <button
+          :class="{ active: activeTab === 'sessions' }"
+          @click="activeTab = 'sessions'; sessionsCollapsed = false; loadSessions()"
+        >Sessions</button>
       </div>
 
       <!-- Chat Column -->
@@ -108,10 +112,12 @@
         <!-- Chat Input -->
         <div class="chat-input">
           <textarea
+            x-ref="chatInputArea"
             x-model="chatInput"
             @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendChat() }"
+            @input="autoHeight($event)"
             placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
-            rows="2"
+            rows="1"
           ></textarea>
           <button @click="sendChat()" :disabled="streaming">Send</button>
         </div>
@@ -144,7 +150,10 @@
           <button @click="prevVersion()" :disabled="versionIndex <= 0">&lt;</button>
           <span x-text="session.versions.length === 0 ? 'no versions' : (versionIndex + 1) + '/' + session.versions.length"></span>
           <button @click="nextVersion()" :disabled="versionIndex >= session.versions.length - 1">&gt;</button>
-          <button @click="saveVersion()" class="save-btn">Save</button>
+          <button @click="saveVersion(true)" class="save-btn">Snapshot</button>
+          <button @click="triggerNudge()" :disabled="streaming || !draftText.trim() || !apiKey" class="nudge-btn">Nudge</button>
+          <button @click="copySession()">Copy</button>
+          <button @click="downloadSession()">Download</button>
         </div>
 
         <!-- Nudge Area -->
@@ -158,11 +167,48 @@
         <button @click="draftCollapsed = false"><span x-text="mode.draftLabel"></span> &larr;</button>
       </div>
 
-      <!-- Export -->
-      <div class="export-bar">
-        <button @click="copySession()">Copy</button>
-        <button @click="downloadSession()">Download</button>
+      <!-- Sessions Column -->
+      <div class="column sessions-column" :class="{ 'mobile-hidden': activeTab !== 'sessions' }" x-show="!sessionsCollapsed">
+        <div class="column-header">
+          <span>Sessions</span>
+          <button @click="sessionsCollapsed = true" class="collapse-btn">&rarr;</button>
+        </div>
+
+        <div class="sessions-actions">
+          <button @click="newSession('viz')">+ Viz</button>
+          <button @click="newSession('draft')">+ Draft</button>
+          <button @click="loadSessions()" class="refresh-btn">Refresh</button>
+        </div>
+
+        <div class="sessions-list">
+          <template x-for="s in sessionsList" :key="s.mode + '-' + s.sessionId">
+            <div class="session-row">
+              <a
+                class="session-item"
+                :class="{ current: s.sessionId === session.id && s.mode === mode.id }"
+                :href="'#' + s.mode + ':' + s.sessionId"
+                @click.prevent="navigateToSession(s)"
+              >
+                <div class="session-label" x-text="sessionLabel(s)"></div>
+                <div class="session-meta">
+                  <span class="session-mode" x-text="s.mode"></span>
+                  <span x-text="s.messageCount + ' msgs'"></span>
+                  <span x-text="s.versionCount + ' ver'"></span>
+                  <span x-text="new Date(s.updatedAt).toLocaleDateString()"></span>
+                </div>
+              </a>
+              <button class="delete-session-btn" @click="removeSession(s)">&times;</button>
+            </div>
+          </template>
+          <div x-show="sessionsList.length === 0" class="sessions-empty">No sessions found</div>
+        </div>
       </div>
+
+      <!-- Collapsed sessions indicator -->
+      <div x-show="sessionsCollapsed" class="collapsed-indicator">
+        <button @click="sessionsCollapsed = false; loadSessions()">Sessions &larr;</button>
+      </div>
+
     </div>
 
   </div>
